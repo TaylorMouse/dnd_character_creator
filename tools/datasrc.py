@@ -12,16 +12,44 @@ environment, then the default below.
 """
 import os, sys, json, re
 
-# The mirror to read unless told otherwise.
-DEFAULT_DATA = r"E:\D&D\Tools\5e.tools.src\data"
+# Where the mirror is kept. This names the folder it was downloaded into, not the data
+# folder inside it, because the shape of a download keeps changing: one release unpacks
+# straight into this folder, the next puts everything under a 5etools-src directory. It
+# has flipped twice, and each time every generator read a path that was not there.
+DEFAULT_DATA = r"E:\D&D\Tools\5e.tools.src"
+
+
+def _find_data(base):
+    """The data folder at or under `base`, whatever shape the download took.
+
+    Looks for `base` itself being the data folder, then `base/data`, then one level down
+    for a single unpacked directory holding one. Returns `base` unchanged when there is
+    nothing to find, so the caller fails on a path the user actually configured rather
+    than on somewhere this guessed.
+    """
+    if not os.path.isdir(base):
+        return base
+    if os.path.basename(base.rstrip("\\/")).lower() == "data":
+        return base
+    direct = os.path.join(base, "data")
+    if os.path.isdir(direct):
+        return direct
+    nested = []
+    for name in sorted(os.listdir(base)):
+        cand = os.path.join(base, name, "data")
+        if os.path.isdir(cand):
+            nested.append(cand)
+    if len(nested) == 1:
+        return nested[0]
+    return base
 
 
 def data_root(argv=None):
     """The data folder to read, honouring an argument or the environment."""
     argv = sys.argv if argv is None else argv
     if len(argv) > 1 and argv[1].strip():
-        return argv[1]
-    return os.environ.get("CC_5ETOOLS_DATA") or DEFAULT_DATA
+        return _find_data(argv[1])
+    return _find_data(os.environ.get("CC_5ETOOLS_DATA") or DEFAULT_DATA)
 
 
 # Homebrew books are not part of a 5etools release: they are downloaded separately and
